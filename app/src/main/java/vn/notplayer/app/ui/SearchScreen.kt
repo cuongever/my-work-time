@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -27,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,13 +40,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import vn.notplayer.app.Library
 import vn.notplayer.app.PlayerUi
 import vn.notplayer.app.Track
 import vn.notplayer.app.YouTube
@@ -65,11 +71,17 @@ object SearchState {
     var searched by mutableStateOf("")
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+
+    /** True while the person is typing: show suggestions instead of results. */
+    var typing by mutableStateOf(true)
+    var suggestions by mutableStateOf<List<String>>(emptyList())
 }
 
 private suspend fun runSearch() {
     val q = SearchState.query.trim()
     if (q.isEmpty()) return
+    SearchState.typing = false
+    Library.addRecentSearch(q)
     SearchState.loading = true
     SearchState.error = null
     try {
@@ -94,8 +106,34 @@ fun SearchScreen(player: PlayerUi, onBack: () -> Unit, onPlayed: () -> Unit) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
+    val recent by Library.recentSearches.collectAsState()
+
     LaunchedEffect(Unit) {
-        if (SearchState.query.isEmpty()) focus.requestFocus()
+        if (SearchState.query.isEmpty()) {
+            SearchState.typing = true
+            focus.requestFocus()
+        }
+    }
+
+    // Suggestions as you type, like the YouTube search box.
+    LaunchedEffect(SearchState.query, SearchState.typing) {
+        val q = SearchState.query.trim()
+        if (!SearchState.typing || q.isEmpty()) {
+            SearchState.suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(250)
+        SearchState.suggestions = try {
+            YouTube.suggestions(q)
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun searchFor(text: String) {
+        SearchState.query = text
+        keyboard?.hide()
+        scope.launch { runSearch() }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -123,7 +161,10 @@ fun SearchScreen(player: PlayerUi, onBack: () -> Unit, onPlayed: () -> Unit) {
                     }
                     BasicTextField(
                         value = SearchState.query,
-                        onValueChange = { SearchState.query = it },
+                        onValueChange = {
+                            SearchState.query = it
+                            SearchState.typing = true
+                        },
                         singleLine = true,
                         textStyle = TextStyle(color = Palette.Text, fontSize = 15.sp),
                         cursorBrush = SolidColor(Palette.Accent),
@@ -136,7 +177,11 @@ fun SearchScreen(player: PlayerUi, onBack: () -> Unit, onPlayed: () -> Unit) {
                     )
                 }
                 if (SearchState.query.isNotEmpty()) {
-                    IconButton(onClick = { SearchState.query = ""; focus.requestFocus() }) {
+                    IconButton(onClick = {
+                        SearchState.query = ""
+                        SearchState.typing = true
+                        focus.requestFocus()
+                    }) {
                         Icon(Ic.Close, contentDescription = "Xoá", tint = Palette.Muted, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -180,6 +225,23 @@ fun SearchScreen(player: PlayerUi, onBack: () -> Unit, onPlayed: () -> Unit) {
         }
 
         when {
+            SearchState.typing && SearchState.query.isBlank() && recent.isNotEmpty() ->
+                SuggestionList(
+                    title = "Tìm gần đây",
+                    items = recent,
+                    icon = Ic.Timer,
+                    onPick = { searchFor(it) },
+                    onFill = { SearchState.query = it },
+                    onClear = { Library.clearRecentSearches() }
+                )
+            SearchState.typing && SearchState.suggestions.isNotEmpty() ->
+                SuggestionList(
+                    title = null,
+                    items = SearchState.suggestions,
+                    icon = Ic.Search,
+                    onPick = { searchFor(it) },
+                    onFill = { SearchState.query = it }
+                )
             SearchState.loading -> CenterLoading()
             SearchState.error != null -> ErrorBox(SearchState.error ?: "") { scope.launch { runSearch() } }
             SearchState.searched.isNotEmpty() && SearchState.results.isEmpty() ->
@@ -198,6 +260,59 @@ fun SearchScreen(player: PlayerUi, onBack: () -> Unit, onPlayed: () -> Unit) {
                         player.playList(list, i)
                         onPlayed()
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionList(
+    title: String?,
+    items: List<String>,
+    icon: ImageVector,
+    onPick: (String) -> Unit,
+    onFill: (String) -> Unit,
+    onClear: (() -> Unit)? = null
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        if (title != null) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(title, color = Palette.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (onClear != null) {
+                        Text(
+                            "Xoá",
+                            color = Palette.Muted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClear).padding(10.dp)
+                        )
+                    }
+                }
+            }
+        }
+        items(items) { text ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onPick(text) }
+                    .padding(start = 20.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(18.dp))
+                Text(
+                    text,
+                    color = Palette.Text,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 14.dp)
+                )
+                IconButton(onClick = { onFill(text) }) {
+                    Icon(Ic.Fill, contentDescription = "Điền vào ô tìm kiếm", tint = Palette.Muted, modifier = Modifier.size(18.dp))
                 }
             }
         }

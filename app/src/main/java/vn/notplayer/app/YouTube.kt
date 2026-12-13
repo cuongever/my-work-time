@@ -168,6 +168,11 @@ object YouTube {
         return (sized.maxByOrNull { it.height } ?: images.last()).url
     }
 
+    /** What YouTube suggests while you type a song or singer's name. */
+    suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
+        ServiceList.YouTube.suggestionExtractor.suggestionList(query).filter { it.isNotBlank() }.take(10)
+    }
+
     /** Finds the 11-character YouTube video id in a link. */
     fun videoId(url: String): String? =
         Regex("(?:v=|youtu\\.be/|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})")

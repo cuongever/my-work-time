@@ -59,11 +59,31 @@ object Library {
         skippedCount.value = prefs.getInt("skipped", 0)
         savedSeconds.value = prefs.getLong("saved_seconds", 0L)
         downloads.value = loadDownloads()
+        recentSearches.value = try {
+            val arr = JSONArray(prefs.getString("recent_searches", "[]"))
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }
         positions = try {
             JSONObject(prefs.getString("positions", "{}") ?: "{}")
         } catch (e: Exception) {
             JSONObject()
         }
+    }
+
+    /** Last searches, newest first. */
+    val recentSearches = MutableStateFlow<List<String>>(emptyList())
+
+    fun addRecentSearch(query: String) {
+        val list = (listOf(query) + recentSearches.value.filter { !it.equals(query, ignoreCase = true) }).take(12)
+        recentSearches.value = list
+        prefs.edit { putString("recent_searches", JSONArray(list).toString()) }
+    }
+
+    fun clearRecentSearches() {
+        recentSearches.value = emptyList()
+        prefs.edit { remove("recent_searches") }
     }
 
     fun notify(message: String) {
