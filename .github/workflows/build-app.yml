@@ -81,6 +81,21 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/platforms" || true
 
+      - name: Them kho Maven du phong (ban sao Maven Central cua Google)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { s ->
+            s.pluginManagement.repositories { maven { url = mirror } }
+          }
+          allprojects { p ->
+            p.buildscript.repositories { maven { url = mirror } }
+            p.repositories { maven { url = mirror } }
+          }
+          GRADLE
+          cat ~/.gradle/init.d/mirror.gradle
+
       - name: Cai thu vien
         run: npm install --no-audit --no-fund
 
