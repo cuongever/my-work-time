@@ -42,6 +42,8 @@ fun SettingsScreen() {
     var screenOff by remember { mutableStateOf(Library.playScreenOff) }
     var bgPlay by remember { mutableStateOf(Library.playInBackground) }
     var high by remember { mutableStateOf(Library.highQuality) }
+    var autoplay by remember { mutableStateOf(Library.autoplay) }
+    val downloads by Library.downloads.collectAsState()
 
     Column(
         Modifier
@@ -101,11 +103,20 @@ fun SettingsScreen() {
             }
         }
 
-        Group("ÂM THANH") {
-            ValueRow("Chất lượng", if (high) "Cao" else "Tiết kiệm dữ liệu") {
+        Group("GỢI Ý") {
+            ToggleRow(null, "Tự phát bài gợi ý", "Hết danh sách thì phát tiếp bài tương tự", autoplay) {
+                autoplay = it
+                Library.autoplay = it
+            }
+        }
+
+        Group("ÂM THANH VÀ TẢI VỀ") {
+            ValueRow("Chất lượng", if (high) "Cao · MP3 192 kbps" else "Tiết kiệm · MP3 128 kbps") {
                 high = !high
                 Library.highQuality = high
             }
+            Divider()
+            ValueRow("Bài đã tải", downloads.size.toString() + " bài · Nhạc/Nốt") {}
         }
 
         Group("DỮ LIỆU") {

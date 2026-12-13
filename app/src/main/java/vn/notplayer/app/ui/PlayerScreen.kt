@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import vn.notplayer.app.Library
 import vn.notplayer.app.PlayerUi
+import vn.notplayer.app.Track
+import vn.notplayer.app.YouTube
 import vn.notplayer.app.formatDuration
 
 @Composable
@@ -50,6 +52,8 @@ fun PlayerScreen(player: PlayerUi, onClose: () -> Unit) {
     val sleepMinutes by Library.sleepMinutes.collectAsState()
     var screenOff by remember { mutableStateOf(Library.playScreenOff) }
     var sponsor by remember { mutableStateOf(Library.sponsorSkip) }
+    var autoplay by remember { mutableStateOf(Library.autoplay) }
+    val related by Library.related.collectAsState()
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
 
@@ -82,7 +86,8 @@ fun PlayerScreen(player: PlayerUi, onClose: () -> Unit) {
             iconSize = 140.dp
         )
 
-        Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
             Text(
                 player.title.ifBlank { "Chưa phát bài nào" },
                 color = Palette.Text,
@@ -93,6 +98,11 @@ fun PlayerScreen(player: PlayerUi, onClose: () -> Unit) {
                 lineHeight = 28.sp
             )
             Text(player.artist, color = Palette.Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+            val current = player.currentTrack()
+            if (current != null && !YouTube.isLocal(current.url)) {
+                DownloadButton(current, tint = Palette.Text)
+            }
         }
 
         val duration = player.duration.coerceAtLeast(1L)
@@ -173,6 +183,11 @@ fun PlayerScreen(player: PlayerUi, onClose: () -> Unit) {
                 Library.playScreenOff = it
             }
             Divider(start = 64.dp)
+            ToggleRow(Ic.Infinity, "Tự phát bài gợi ý", "Hết danh sách thì phát tiếp bài tương tự", autoplay) {
+                autoplay = it
+                Library.autoplay = it
+            }
+            Divider(start = 64.dp)
             ToggleRow(Ic.Shield, "Tự bỏ qua đoạn tài trợ", "Dùng dữ liệu SponsorBlock", sponsor) {
                 sponsor = it
                 Library.sponsorSkip = it
@@ -201,6 +216,66 @@ fun PlayerScreen(player: PlayerUi, onClose: () -> Unit) {
                 )
             }
         }
+        val suggestions = related?.takeIf { it.first == player.currentUrl }?.second.orEmpty()
+        if (suggestions.isNotEmpty()) {
+            Text(
+                "Gợi ý cho bạn",
+                color = Palette.Text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Column {
+                for (t in suggestions.take(15)) {
+                    SuggestionRow(t, onPlay = { player.playNow(t) }, onQueue = {
+                        player.playNext(t)
+                        Library.notify("Sẽ phát tiếp: " + t.title)
+                    })
+                }
+            }
+        } else if (player.currentUrl != null && !YouTube.isLocal(player.currentUrl ?: "")) {
+            Text("Đang tìm bài gợi ý…", color = Palette.Muted, fontSize = 13.sp)
+        }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SuggestionRow(track: Track, onPlay: () -> Unit, onQueue: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onPlay)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box {
+            Artwork(track.thumb, track.url, Modifier.size(width = 80.dp, height = 46.dp).clip(RoundedCornerShape(8.dp)), 20.dp)
+            val d = formatDuration(track.durationSec)
+            if (d.isNotEmpty()) {
+                Text(
+                    d,
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(3.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.75f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(track.title, color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
+            Text(track.artist, color = Palette.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onQueue) {
+            Icon(Ic.Plus, contentDescription = "Phát tiếp theo", tint = Palette.Muted, modifier = Modifier.size(20.dp))
+        }
+        DownloadButton(track)
     }
 }

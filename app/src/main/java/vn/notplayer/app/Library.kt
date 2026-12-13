@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** Settings, listening history and stats, shared by the UI and the playback service. */
 object Library {
@@ -22,12 +23,51 @@ object Library {
     /** Last playback problem to show in the player, cleared when a new track starts. */
     val lastError = MutableStateFlow<String?>(null)
 
+    /** Short message shown at the bottom of the screen for a moment. */
+    val notice = MutableStateFlow<String?>(null)
+
+    /** Songs YouTube suggests for the track playing now: (track link, suggestions). */
+    val related = MutableStateFlow<Pair<String, List<Track>>?>(null)
+
+    /** MP3 files saved on this phone. */
+    val downloads = MutableStateFlow<List<Download>>(emptyList())
+
+    class Download(val track: Track, val source: String, val localUri: String, val bytes: Long) {
+        fun toJson(): JSONObject = JSONObject()
+            .put("track", track.toJson())
+            .put("source", source)
+            .put("uri", localUri)
+            .put("bytes", bytes)
+
+        /** The same track, pointing at the file on the phone. */
+        fun localTrack(): Track = track.copy(url = localUri)
+
+        companion object {
+            fun fromJson(o: JSONObject) = Download(
+                Track.fromJson(o.getJSONObject("track")),
+                o.optString("source"),
+                o.optString("uri"),
+                o.optLong("bytes")
+            )
+        }
+    }
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("not_player", Context.MODE_PRIVATE)
         history.value = loadHistory()
         playedCount.value = prefs.getInt("played", 0)
         skippedCount.value = prefs.getInt("skipped", 0)
         savedSeconds.value = prefs.getLong("saved_seconds", 0L)
+        downloads.value = loadDownloads()
+        positions = try {
+            JSONObject(prefs.getString("positions", "{}") ?: "{}")
+        } catch (e: Exception) {
+            JSONObject()
+        }
+    }
+
+    fun notify(message: String) {
+        notice.value = message
     }
 
     var sponsorSkip: Boolean
@@ -49,6 +89,56 @@ object Library {
     var highQuality: Boolean
         get() = prefs.getBoolean("high_quality", true)
         set(v) = prefs.edit { putBoolean("high_quality", v) }
+
+    var autoplay: Boolean
+        get() = prefs.getBoolean("autoplay", true)
+        set(v) = prefs.edit { putBoolean("autoplay", v) }
+
+    // region Downloads
+
+    fun downloadFor(sourceUrl: String): Download? = downloads.value.firstOrNull { it.source == sourceUrl }
+
+    fun addDownload(d: Download) {
+        downloads.value = listOf(d) + downloads.value.filter { it.source != d.source }
+        saveDownloads()
+    }
+
+    fun removeDownload(d: Download) {
+        downloads.value = downloads.value.filter { it.localUri != d.localUri }
+        saveDownloads()
+    }
+
+    private fun saveDownloads() {
+        val arr = JSONArray()
+        downloads.value.forEach { arr.put(it.toJson()) }
+        prefs.edit { putString("downloads", arr.toString()) }
+    }
+
+    private fun loadDownloads(): List<Download> = try {
+        val arr = JSONArray(prefs.getString("downloads", "[]"))
+        (0 until arr.length()).map { Download.fromJson(arr.getJSONObject(it)) }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    // endregion
+
+    // region Where you stopped in long videos
+
+    private var positions = JSONObject()
+
+    fun positionFor(url: String): Long = positions.optLong(url, 0L)
+
+    fun savePosition(url: String, ms: Long) {
+        if (ms <= 0) positions.remove(url) else positions.put(url, ms)
+        if (positions.length() > 80) {
+            val first = positions.keys().next()
+            positions.remove(first)
+        }
+        prefs.edit { putString("positions", positions.toString()) }
+    }
+
+    // endregion
 
     fun addHistory(track: Track) {
         if (track.url.isBlank()) return

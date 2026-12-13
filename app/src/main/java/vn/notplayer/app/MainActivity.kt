@@ -19,18 +19,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import vn.notplayer.app.ui.BottomBar
 import vn.notplayer.app.ui.HomeScreen
+import vn.notplayer.app.ui.LocalDownload
+import vn.notplayer.app.ui.NoticeBar
 import vn.notplayer.app.ui.LibraryScreen
 import vn.notplayer.app.ui.MiniPlayer
 import vn.notplayer.app.ui.NotTheme
@@ -49,6 +55,31 @@ class MainActivity : ComponentActivity() {
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** Track waiting for the storage permission (Android 9 and older only). */
+    private var pendingDownload: Track? = null
+
+    private val askStorage =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val track = pendingDownload
+            pendingDownload = null
+            if (track != null) {
+                if (granted) Downloads.enqueue(this, track)
+                else Library.notify("Cần quyền bộ nhớ để lưu file MP3")
+            }
+        }
+
+    private fun requestDownload(track: Track) {
+        if (Build.VERSION.SDK_INT < 29 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDownload = track
+            askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
+        Downloads.enqueue(this, track)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -65,7 +96,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             NotTheme {
-                NotApp()
+                CompositionLocalProvider(LocalDownload provides { t: Track -> requestDownload(t) }) {
+                    NotApp()
+                }
             }
         }
     }
@@ -152,6 +185,13 @@ class MainActivity : ComponentActivity() {
             ) {
                 PlayerScreen(player, onClose = { showPlayer = false })
             }
+
+            NoticeBar(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .systemBarsPadding()
+                    .padding(bottom = if (showPlayer) 8.dp else 140.dp)
+            )
         }
 
         BackHandler(enabled = showPlayer) { showPlayer = false }

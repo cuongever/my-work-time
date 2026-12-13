@@ -40,15 +40,24 @@ import vn.notplayer.app.Track
 import vn.notplayer.app.YouTube
 import java.util.Calendar
 
-/** Genre chips on the home screen and the search each one runs. */
+/** A genre chip on the home screen and the search it runs. */
+private class Chip(
+    val label: String,
+    val query: String,
+    val filter: String = YouTube.FILTER_SONGS,
+    val minDurationSec: Long = 0
+)
+
 private val CHIPS = listOf(
-    "Tất cả" to "nhạc Việt hay nhất",
-    "V-Pop" to "vpop mới nhất",
-    "Lo-fi" to "lofi chill việt",
-    "Acoustic" to "acoustic cover việt",
-    "Rap Việt" to "rap việt",
-    "Bolero" to "bolero",
-    "US-UK" to "top hits"
+    Chip("Tất cả", "nhạc Việt hay nhất"),
+    Chip("Mix dài", "nhạc chill mix 1 giờ", YouTube.FILTER_VIDEOS, YouTube.LONG_VIDEO_SEC),
+    Chip("V-Pop", "vpop mới nhất"),
+    Chip("Lo-fi", "lofi chill việt"),
+    Chip("Acoustic", "acoustic cover việt"),
+    Chip("Rap Việt", "rap việt"),
+    Chip("Không lời", "nhạc không lời thư giãn", YouTube.FILTER_VIDEOS, YouTube.LONG_VIDEO_SEC),
+    Chip("Bolero", "bolero"),
+    Chip("US-UK", "top hits")
 )
 
 object HomeState {
@@ -127,10 +136,10 @@ fun HomeScreen(player: PlayerUi, onSearch: () -> Unit, onSettings: () -> Unit, o
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(CHIPS) { i, (label, _) ->
+                itemsIndexed(CHIPS) { i, c ->
                     val on = i == chip
                     Text(
-                        label,
+                        c.label,
                         color = if (on) Palette.OnAccent else Palette.Soft,
                         fontSize = 13.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
@@ -197,7 +206,10 @@ fun HomeScreen(player: PlayerUi, onSearch: () -> Unit, onSettings: () -> Unit, o
         item {
             Column {
                 Spacer(Modifier.height(20.dp))
-                SectionTitle("Dành cho bạn · " + CHIPS[chip].first)
+                SectionTitle(
+                    if (CHIPS[chip].minDurationSec > 0) "Video dài · " + CHIPS[chip].label
+                    else "Dành cho bạn · " + CHIPS[chip].label
+                )
                 Spacer(Modifier.height(4.dp))
             }
         }
@@ -229,7 +241,8 @@ private suspend fun load(chip: Int) {
     HomeState.loading = true
     HomeState.error = null
     try {
-        HomeState.results[chip] = YouTube.search(CHIPS[chip].second, YouTube.FILTER_SONGS)
+        val c = CHIPS[chip]
+        HomeState.results[chip] = YouTube.search(c.query, c.filter, c.minDurationSec)
     } catch (e: Exception) {
         HomeState.error = "Không tải được danh sách. Kiểm tra kết nối mạng."
     } finally {

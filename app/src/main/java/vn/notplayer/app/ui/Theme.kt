@@ -110,5 +110,10 @@ object Ic {
         )
     }
     val Headphones by lazy { icon("headphones", "M3 18v-6a9 9 0 0 1 18 0v6", "M21 19a2 2 0 0 1-2 2h-1v-6h3z", "M3 19a2 2 0 0 0 2 2h1v-6H3z") }
+    val Download by lazy { icon("download", "M12 4v11", "M7 10l5 5 5-5", "M5 20h14") }
+    val Check by lazy { icon("check", "M5 12.5l4.5 4.5L19 7") }
+    val Plus by lazy { icon("plus", "M12 5v14", "M5 12h14") }
+    val Retry by lazy { icon("retry", "M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7") }
+    val Infinity by lazy { icon("autoplay", "M4 6h10", "M4 12h10", "M4 18h6", "M15 15v6l5-3z") }
     val Trash by lazy { icon("trash", "M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 13h10l1-13", "M9 7V4h6v3") }
 }

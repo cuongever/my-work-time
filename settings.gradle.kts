@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "NotPlayer"
 include(":app")
+include(":lame")

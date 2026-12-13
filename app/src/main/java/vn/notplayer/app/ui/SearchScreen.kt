@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,10 +49,13 @@ import vn.notplayer.app.PlayerUi
 import vn.notplayer.app.Track
 import vn.notplayer.app.YouTube
 
+private class Filter(val label: String, val filter: String, val minDurationSec: Long = 0)
+
 private val FILTERS = listOf(
-    "Bài hát" to YouTube.FILTER_SONGS,
-    "Video" to YouTube.FILTER_VIDEOS,
-    "Tất cả" to YouTube.FILTER_ALL
+    Filter("Bài hát", YouTube.FILTER_SONGS),
+    Filter("Video", YouTube.FILTER_VIDEOS),
+    Filter("Video dài", YouTube.FILTER_VIDEOS, YouTube.LONG_VIDEO_SEC),
+    Filter("Tất cả", YouTube.FILTER_ALL)
 )
 
 object SearchState {
@@ -72,7 +77,8 @@ private suspend fun runSearch() {
         SearchState.results = if (link != null && q.contains("you")) {
             listOf(Track(url = "https://www.youtube.com/watch?v=$link", title = q, artist = "Liên kết YouTube", thumb = null, durationSec = 0))
         } else {
-            YouTube.search(q, FILTERS[SearchState.filter].second)
+            val f = FILTERS[SearchState.filter]
+            YouTube.search(q, f.filter, f.minDurationSec)
         }
         SearchState.searched = q
     } catch (e: Exception) {
@@ -138,13 +144,15 @@ fun SearchScreen(player: PlayerUi, onBack: () -> Unit, onPlayed: () -> Unit) {
         }
 
         Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            FILTERS.forEachIndexed { i, (label, _) ->
+            FILTERS.forEachIndexed { i, f ->
                 val on = i == SearchState.filter
                 Text(
-                    label,
+                    f.label,
                     color = if (on) Palette.OnAccent else Palette.Soft,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -157,7 +165,7 @@ fun SearchScreen(player: PlayerUi, onBack: () -> Unit, onPlayed: () -> Unit) {
                                 scope.launch { runSearch() }
                             }
                         }
-                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
                 )
             }
         }

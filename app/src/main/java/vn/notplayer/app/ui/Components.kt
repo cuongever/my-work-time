@@ -24,6 +24,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,11 +40,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import vn.notplayer.app.Downloads
+import vn.notplayer.app.Library
 import vn.notplayer.app.PlayerUi
+import vn.notplayer.app.YouTube
 import vn.notplayer.app.Track
 import vn.notplayer.app.formatDuration
 import vn.notplayer.app.formatViews
 import kotlin.math.abs
+
+/** Starts an MP3 download (asks for storage permission first on old Android versions). */
+val LocalDownload = staticCompositionLocalOf<(Track) -> Unit> { {} }
 
 fun tintFor(key: String): Color = Palette.Tints[abs(key.hashCode()) % Palette.Tints.size]
 
@@ -93,7 +104,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
 }
 
 @Composable
-fun TrackRow(track: Track, playing: Boolean, onClick: () -> Unit) {
+fun TrackRow(track: Track, playing: Boolean, showDownload: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -133,7 +144,77 @@ fun TrackRow(track: Track, playing: Boolean, onClick: () -> Unit) {
             val sub = listOf(track.artist, formatViews(track.views)).filter { it.isNotBlank() }.joinToString(" · ")
             Text(sub, color = Palette.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (showDownload && !YouTube.isLocal(track.url)) {
+            DownloadButton(track)
+        }
     }
+}
+
+/** Download icon that shows progress, a tick when saved, or a retry arrow after a failure. */
+@Composable
+fun DownloadButton(track: Track, tint: Color = Palette.Muted) {
+    val states by Downloads.states.collectAsState()
+    val saved by Library.downloads.collectAsState()
+    val download = LocalDownload.current
+    val state = states[track.url]
+    val done = saved.any { it.source == track.url }
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !done && state?.active != true) { download(track) },
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            done -> Icon(Ic.Check, contentDescription = "Đã tải", tint = Palette.Mint, modifier = Modifier.size(20.dp))
+            state?.active == true -> {
+                val progress = state?.progress ?: 0f
+                val overall = when (state?.phase) {
+                    Downloads.Phase.Downloading -> progress * 0.5f
+                    Downloads.Phase.Converting -> 0.5f + progress * 0.5f
+                    Downloads.Phase.Saving -> 1f
+                    else -> 0f
+                }
+                if (state?.phase == Downloads.Phase.Queued) {
+                    CircularProgressIndicator(color = Palette.Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                } else {
+                    CircularProgressIndicator(
+                        progress = { overall },
+                        color = Palette.Accent,
+                        trackColor = Palette.Track,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            state?.phase == Downloads.Phase.Failed ->
+                Icon(Ic.Retry, contentDescription = "Tải lại", tint = Palette.Accent, modifier = Modifier.size(20.dp))
+            else -> Icon(Ic.Download, contentDescription = "Tải MP3", tint = tint, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Brief message at the bottom of the screen ("Đang tải MP3…", "Đã thêm vào hàng chờ"). */
+@Composable
+fun NoticeBar(modifier: Modifier = Modifier) {
+    val notice by Library.notice.collectAsState()
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(2600)
+            Library.notice.value = null
+        }
+    }
+    val text = notice ?: return
+    Text(
+        text,
+        color = Palette.Bg,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Palette.Text)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    )
 }
 
 @Composable

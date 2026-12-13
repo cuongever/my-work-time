@@ -97,6 +97,36 @@ class PlayerUi(context: Context) {
         c.play()
     }
 
+    /** Plays [track] right away, keeping the rest of the queue after it. */
+    fun playNow(track: Track) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) {
+            playList(listOf(track), 0)
+            return
+        }
+        val index = c.currentMediaItemIndex + 1
+        c.addMediaItem(index, track.toMediaItem())
+        c.seekTo(index, 0L)
+        c.prepare()
+        c.play()
+    }
+
+    /** Puts [track] right after the one playing now. */
+    fun playNext(track: Track) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) {
+            playList(listOf(track), 0)
+            return
+        }
+        c.addMediaItem(c.currentMediaItemIndex + 1, track.toMediaItem())
+    }
+
+    /** The track playing now, as far as the UI knows it. */
+    fun currentTrack(): Track? {
+        val url = currentUrl ?: return null
+        return Track(url, title, artist, artwork, duration / 1000)
+    }
+
     fun togglePlay() {
         val c = controller ?: return
         if (c.isPlaying) {

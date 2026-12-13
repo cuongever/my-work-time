@@ -1,5 +1,6 @@
 package vn.notplayer.app
 
+import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -7,6 +8,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
@@ -46,15 +48,11 @@ object YtDataSource {
         return ResolvingDataSource.Factory(http) { spec -> rewrite(spec) }
     }
 
-    private fun rewrite(spec: DataSpec): DataSpec {
-        val uri = spec.uri
-        if (uri.scheme != "https" && uri.scheme != "http") return spec
-        if (uri.path?.startsWith("/videoplayback") != true) return spec
+    fun nextRn(): Long = requestNumber.incrementAndGet()
 
-        var url = uri.toString()
-        if (!url.contains("&rn=")) url += "&rn=" + requestNumber.incrementAndGet()
-
-        val headers = HashMap(spec.httpRequestHeaders)
+    /** Headers YouTube expects on a videoplayback request for [url]. */
+    fun headersFor(url: String): Map<String, String> {
+        val headers = HashMap<String, String>()
         headers["User-Agent"] = if (YoutubeParsingHelper.isVisionOsStreamingUrl(url)) {
             YoutubeParsingHelper.getVisionOsUserAgent(null)
         } else {
@@ -68,6 +66,21 @@ object YtDataSource {
             headers["Sec-Fetch-Site"] = "cross-site"
         }
         headers["TE"] = "trailers"
+        return headers
+    }
+
+    val postBody: ByteArray get() = POST_BODY.copyOf()
+
+    private fun rewrite(spec: DataSpec): DataSpec {
+        val uri = spec.uri
+        if (uri.scheme != "https" && uri.scheme != "http") return spec
+        if (uri.path?.startsWith("/videoplayback") != true) return spec
+
+        var url = uri.toString()
+        if (!url.contains("&rn=")) url += "&rn=" + nextRn()
+
+        val headers = HashMap(spec.httpRequestHeaders)
+        headers.putAll(headersFor(url))
 
         return spec.buildUpon()
             .setUri(Uri.parse(url))
@@ -80,8 +93,9 @@ object YtDataSource {
 
 /** Plays a resolved track from its DASH manifest when there is one, else as a plain file. */
 @OptIn(UnstableApi::class)
-class YtMediaSourceFactory : MediaSource.Factory {
-    private val dataSourceFactory = YtDataSource.factory()
+class YtMediaSourceFactory(context: Context) : MediaSource.Factory {
+    // DefaultDataSource reads downloaded files (content://, file://) and sends web links to YouTube.
+    private val dataSourceFactory = DefaultDataSource.Factory(context, YtDataSource.factory())
     private val progressive = ProgressiveMediaSource.Factory(dataSourceFactory)
     private val dash = DashMediaSource.Factory(dataSourceFactory)
 

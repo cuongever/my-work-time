@@ -51,6 +51,13 @@ class PlaybackService : MediaSessionService() {
     private var segments: List<SponsorBlock.Segment> = emptyList()
     private val skippedSegments = HashSet<Int>()
 
+    /** Suggestions YouTube returned for each resolved track. */
+    private val relatedCache = HashMap<String, List<Track>>()
+
+    /** Where to continue a long video once its stream is ready. */
+    private val pendingResume = HashMap<String, Long>()
+    private var tickCount = 0
+
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF && !Library.playScreenOff) {
@@ -62,7 +69,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(YtMediaSourceFactory())
+            .setMediaSourceFactory(YtMediaSourceFactory(this))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -137,9 +144,10 @@ class PlaybackService : MediaSessionService() {
             val items = mediaItems.map { lazyItem(it) }.toMutableList()
             failed.clear()
             retried.clear()
+            lastStartedId = null
             Library.lastError.value = null
             scope.launch {
-                if (items.isNotEmpty()) {
+                if (items.isNotEmpty() && isLazy(items[index])) {
                     val first = items[index]
                     resolving.add(first.mediaId)
                     try {
@@ -163,6 +171,8 @@ class PlaybackService : MediaSessionService() {
     private fun lazyItem(item: MediaItem): MediaItem {
         val uri = item.localConfiguration?.uri
         if (uri != null && uri.scheme != "lazy") return item
+        // Downloaded MP3s play straight from the phone.
+        if (YouTube.isLocal(item.mediaId)) return item.buildUpon().setUri(Uri.parse(item.mediaId)).build()
         return item.buildUpon().setUri(Uri.parse("lazy:" + item.mediaId)).build()
     }
 
@@ -175,6 +185,7 @@ class PlaybackService : MediaSessionService() {
         val r = YouTube.resolve(item.mediaId, Library.highQuality)
         val manifest = r.dashManifest
         if (manifest != null) ManifestCache.put(item.mediaId, manifest) else ManifestCache.remove(item.mediaId)
+        relatedCache[item.mediaId] = r.related
         val old = item.mediaMetadata
         val meta = old.buildUpon()
             .setTitle(old.title ?: r.title)
@@ -200,6 +211,7 @@ class PlaybackService : MediaSessionService() {
         if (index < 0 || index >= player.mediaItemCount) return
         val item = player.getMediaItemAt(index)
         val id = item.mediaId
+        if (YouTube.isLocal(id)) return
         if (!force && !isLazy(item)) return
         if (id in failed || !resolving.add(id)) return
         scope.launch {
@@ -208,8 +220,10 @@ class PlaybackService : MediaSessionService() {
                 val i = indexOf(id)
                 if (i >= 0) {
                     player.replaceMediaItem(i, resolved)
-                    if (i == player.currentMediaItemIndex && player.playbackState == Player.STATE_IDLE) {
-                        player.prepare()
+                    if (i == player.currentMediaItemIndex) {
+                        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                        pendingResume.remove(id)?.let { player.seekTo(it) }
+                        publishRelated(id)
                     }
                 }
             } catch (e: Exception) {
@@ -255,7 +269,9 @@ class PlaybackService : MediaSessionService() {
             val index = player.currentMediaItemIndex
             val id = item.mediaId
             if (id in failed) return
-            if (isLazy(item)) {
+            if (YouTube.isLocal(id)) {
+                fail(id, "Không mở được file đã tải (có thể đã bị xoá)")
+            } else if (isLazy(item)) {
                 resolveAt(index)
             } else if (retried.add(id)) {
                 // Stream links expire after a few hours; look it up again once.
@@ -271,6 +287,14 @@ class PlaybackService : MediaSessionService() {
         Library.addHistory(Track.fromMediaItem(item))
         segments = emptyList()
         skippedSegments.clear()
+        publishRelated(item.mediaId)
+
+        val saved = Library.positionFor(item.mediaId)
+        if (saved > 30_000) {
+            if (isLazy(item)) pendingResume[item.mediaId] = saved else player.seekTo(saved)
+            Library.notify("Nghe tiếp từ " + formatDuration(saved / 1000))
+        }
+
         val videoId = YouTube.videoId(item.mediaId) ?: return
         val categories = SponsorBlock.categories()
         if (categories.isEmpty()) return
@@ -284,9 +308,48 @@ class PlaybackService : MediaSessionService() {
         override fun run() {
             checkSegments()
             checkSleepTimer()
+            tickCount++
+            if (tickCount % 10 == 0) rememberPosition()
             handler.postDelayed(this, 500)
         }
     }
+
+    /** Remembers where you are in long videos (mixes, albums) so they continue next time. */
+    private fun rememberPosition() {
+        val item = player.currentMediaItem ?: return
+        if (!player.isPlaying || isLazy(item)) return
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration < YouTube.LONG_VIDEO_SEC * 1000 / 2) return
+        val pos = player.currentPosition
+        Library.savePosition(item.mediaId, if (pos > duration - 60_000) 0L else pos)
+    }
+
+    // region Suggestions
+
+    private fun publishRelated(id: String) {
+        val list = relatedCache[id] ?: return
+        if (player.currentMediaItem?.mediaId != id) return
+        Library.related.value = id to list
+        maybeAutoplay(id)
+    }
+
+    /** At the end of the queue, adds a few suggested songs so the music keeps going. */
+    private fun maybeAutoplay(id: String) {
+        if (!Library.autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return
+        val index = player.currentMediaItemIndex
+        if (player.currentMediaItem?.mediaId != id || index != player.mediaItemCount - 1) return
+        val inQueue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+        val currentLong = player.duration != C.TIME_UNSET && player.duration >= YouTube.LONG_VIDEO_SEC * 1000
+        val picks = relatedCache[id].orEmpty()
+            .filter { it.url !in inQueue }
+            .filter { currentLong || it.durationSec in 1L..(15 * 60L) }
+            .take(8)
+        if (picks.isEmpty()) return
+        player.addMediaItems(picks.map { lazyItem(it.toMediaItem()) })
+        resolveAt(index + 1)
+    }
+
+    // endregion
 
     private fun checkSegments() {
         if (segments.isEmpty() || !player.isPlaying) return
