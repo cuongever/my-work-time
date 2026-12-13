@@ -1,0 +1,23 @@
+{
+  "name": "my-work-time",
+  "version": "1.0.0",
+  "private": true,
+  "description": "My Work Time – chấm công, tính lương theo giờ, thống kê, nghỉ phép",
+  "scripts": {
+    "sync": "cap sync ios",
+    "open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/preferences": "9.0.2",
+    "@capacitor/local-notifications": "9.0.0",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/share": "9.0.2",
+    "@capacitor/status-bar": "9.0.2",
+    "@capacitor/splash-screen": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

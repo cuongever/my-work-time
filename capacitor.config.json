@@ -1,0 +1,20 @@
+{
+  "appId": "com.myworktime.app",
+  "appName": "My Work Time",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#1F63EE",
+    "scrollEnabled": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "backgroundColor": "#1F63EE",
+      "showSpinner": false
+    },
+    "LocalNotifications": {
+      "iconColor": "#1F63EE"
+    }
+  }
+}
