@@ -5,6 +5,9 @@ on:
     branches: [not-player]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,6 +22,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Keep the same signing key between builds so new versions install over old ones.
+      - name: Keep signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: not-player-debug-keystore-v1
+
       - name: Restore signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -27,7 +37,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > release.keystore
             echo "Using release keystore"
           else
-            echo "No KEYSTORE_B64 secret: signing with a debug key"
+            echo "No KEYSTORE_B64 secret: signing with the cached debug key"
           fi
 
       - name: Build release APK
@@ -48,3 +58,24 @@ jobs:
           name: Not-player-apk
           path: out/*.apk
           if-no-files-found: error
+
+      - name: Publish download page (GitHub Release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=not-player-latest
+          gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create "$TAG" out/*.apk -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Nốt – app nghe nhạc (bản ${{ github.run_number }})" \
+            --notes "Tải file .apk bên dưới về điện thoại Android rồi mở để cài."
+
+      - name: Copy APK to the not-player-apk branch
+        run: |
+          mkdir apkbranch && cd apkbranch
+          git init -q -b not-player-apk
+          cp ../out/*.apk Not-player.apk
+          git add Not-player.apk
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" \
+            commit -qm "APK bản ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" not-player-apk
