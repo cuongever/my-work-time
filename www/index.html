@@ -546,6 +546,9 @@ let IDX=null;
 function byDay(ds){if(!IDX){IDX=new Map();for(const s of S.shifts){let a=IDX.get(s.date);if(!a)IDX.set(s.date,a=[]);a.push(s);}for(const a of IDX.values())a.sort((x,y)=>x.start.localeCompare(y.start));}return IDX.get(ds)||[];}
 const job=id=>S.jobs.find(j=>j.id===id);
 const tpl=id=>S.templates.find(x=>x.id===id);
+const nm=v=>String(v||'').trim().toLowerCase();
+const tplJob=x=>job(x.jobId)||S.jobs.find(j=>nm(j.name)===nm(x.name))||null;
+const jobTpls=jid=>S.templates.filter(x=>{const j=tplJob(x);return j&&j.id===jid;});
 const jn=s=>{const j=job(s.jobId);return j?j.name:t('deletedJob');};
 const jcol=id=>{const j=job(id);return j?j.color:'#64748B';};
 const durMin=s=>{let a=toMin(s.start),b=toMin(s.end);if(b<=a)b+=1440;return Math.max(0,b-a-(+s.brk||0));};
@@ -769,21 +772,21 @@ body+=`<section class="card"><div class="fl"><label for="cvA">${t('amount')}</la
 return{head:subHead(t('salaryTitle')),body,after:U.salTab==='conv'?updConv:null};}
 function updConv(){const el=$('#cvR');if(!el)return;const v=parseAmt(U.conv.amt);el.textContent=isNaN(v)?'—':'= '+money(conv(v,U.conv.from,U.conv.to),U.conv.to);}
 
-function vJobs(){const body=S.jobs.length?S.jobs.map(j=>`<section class="card"><div class="jc"><span class="jic" style="${jst(j)};width:48px;height:48px">${ic(j.icon,26)}</span><span class="grow"><b>${esc(j.name)}</b><small>${t('wage')}: ${money(j.rate)}${t('perH')}</small><small>${t('hoursLbl')}: ${j.flex||!j.start?t('flexible'):`${j.start} – ${showEnd(j.end)}`}</small></span><span class="ia"><button data-a="editJob" data-id="${esc(j.id)}" aria-label="${esc(t('editJob'))}">${ic('edit',20)}</button><button class="d" data-a="delJob" data-id="${esc(j.id)}" aria-label="${esc(t('del'))}">${ic('trash',20)}</button></span></div><div class="jtpl"><small>${t('tplOfJob')}</small><div class="chips">${S.templates.filter(x=>x.jobId===j.id).map(x=>`<button class="chip sm" data-a="editTpl" data-id="${esc(x.id)}">${ic(x.icon,15)}${esc(x.name)} <small>${x.start}–${showEnd(x.end)}</small></button>`).join('')}<button class="chip sm" style="color:var(--pri)" data-a="newTpl" data-job="${esc(j.id)}">${ic('plus',15)}${t('addTpl')}</button></div></div></section>`).join(''):`<section class="card empty">${ic('briefcase',30)}${t('noJobs')}</section>`;
+function vJobs(){const body=S.jobs.length?S.jobs.map(j=>`<section class="card"><div class="jc"><span class="jic" style="${jst(j)};width:48px;height:48px">${ic(j.icon,26)}</span><span class="grow"><b>${esc(j.name)}</b><small>${t('wage')}: ${money(j.rate)}${t('perH')}</small><small>${t('hoursLbl')}: ${j.flex||!j.start?t('flexible'):`${j.start} – ${showEnd(j.end)}`}</small></span><span class="ia"><button data-a="editJob" data-id="${esc(j.id)}" aria-label="${esc(t('editJob'))}">${ic('edit',20)}</button><button class="d" data-a="delJob" data-id="${esc(j.id)}" aria-label="${esc(t('del'))}">${ic('trash',20)}</button></span></div><div class="jtpl"><small>${t('tplOfJob')}</small><div class="chips">${jobTpls(j.id).map(x=>`<button class="chip sm" data-a="editTpl" data-id="${esc(x.id)}">${ic(x.icon,15)}${esc(x.name)} <small>${x.start}–${showEnd(x.end)}</small></button>`).join('')}<button class="chip sm" style="color:var(--pri)" data-a="newTpl" data-job="${esc(j.id)}">${ic('plus',15)}${t('addTpl')}</button></div></div></section>`).join(''):`<section class="card empty">${ic('briefcase',30)}${t('noJobs')}</section>`;
 return{head:subHead(t('jobsTitle'),`<button class="hbtn" data-a="newJob">${ic('plus',18)}${t('add')}</button>`),body:body+`<div class="tip2">${ic('bulb',28)}<span>${t('jobsTip')}</span></div>`};}
 
 function vTemplates(){if(U.tplSel&&!tpl(U.tplSel))U.tplSel=null;if(!U.tplSel&&S.templates[0])U.tplSel=S.templates[0].id;const sel=tpl(U.tplSel);
 const tc={sun:'#F59E0B',moon:'#2563EB',night:'#4338CA',clock:'#0EA5E9',briefcase:'#10B981',coffee:'#8B5CF6'};
-const card=x=>{const c=tc[x.icon]||'#2563EB';const j=job(x.jobId);return`<div class="card tc${x.id===U.tplSel?' on':''}" data-a="selTpl" data-id="${esc(x.id)}" role="button" tabindex="0" aria-pressed="${x.id===U.tplSel}"><div class="jc"><span class="ti" style="background:${hexA(c,.14)};color:${c}">${ic(x.icon,28)}</span><span class="grow"><b>${esc(x.name)}</b><small style="color:var(--pri);font-weight:700">${x.start} – ${showEnd(x.end)}</small><small>${t('wage')}: ${money(x.rate!=null?x.rate:(j?j.rate:0))}${t('perHs')}</small></span><span class="ia"><button data-a="editTpl" data-id="${esc(x.id)}" aria-label="${esc(t('editTpl'))}">${ic('edit',20)}</button></span>${x.id===U.tplSel?`<span class="chk">${ic('check',16)}</span>`:''}</div></div>`;};
+const card=x=>{const c=tc[x.icon]||'#2563EB';const j=tplJob(x);return`<div class="card tc${x.id===U.tplSel?' on':''}" data-a="selTpl" data-id="${esc(x.id)}" role="button" tabindex="0" aria-pressed="${x.id===U.tplSel}"><div class="jc"><span class="ti" style="background:${hexA(c,.14)};color:${c}">${ic(x.icon,28)}</span><span class="grow"><b>${esc(x.name)}</b><small style="color:var(--pri);font-weight:700">${x.start} – ${showEnd(x.end)}</small><small>${t('wage')}: ${money(x.rate!=null?x.rate:(j?j.rate:0))}${t('perHs')}</small></span><span class="ia"><button data-a="editTpl" data-id="${esc(x.id)}" aria-label="${esc(t('editTpl'))}">${ic('edit',20)}</button></span>${x.id===U.tplSel?`<span class="chk">${ic('check',16)}</span>`:''}</div></div>`;};
 const head=(icn,st,name,jid)=>`<div class="tg-h"><span class="jic" style="${st};width:34px;height:34px;border-radius:10px">${ic(icn,18)}</span><b>${esc(name)}</b><button class="pill pr" data-a="newTpl" data-job="${esc(jid)}">${ic('plus',14)}${t('addTpl')}</button></div>`;
-const loose=S.templates.filter(x=>!job(x.jobId));
-let body=S.jobs.length?S.jobs.map(jb=>{const l=S.templates.filter(x=>x.jobId===jb.id);return head(jb.icon,jst(jb),jb.name,jb.id)+(l.length?l.map(card).join(''):`<div class="card empty sm" style="padding:14px">${t('noTplJob')}</div>`);}).join(''):`<section class="card empty">${ic('layers',30)}${t('noTpl')}</section>`;
+const loose=S.templates.filter(x=>!tplJob(x));
+let body=S.jobs.length?S.jobs.map(jb=>{const l=jobTpls(jb.id);return head(jb.icon,jst(jb),jb.name,jb.id)+(l.length?l.map(card).join(''):`<div class="card empty sm" style="padding:14px">${t('noTplJob')}</div>`);}).join(''):`<section class="card empty">${ic('layers',30)}${t('noTpl')}</section>`;
 if(loose.length)body+=head('layers','background:var(--track);color:var(--mut)',t('tplNoJob'),'')+loose.map(card).join('');
 const days=U.qs.days;const we=days.includes(5)&&days.includes(6);
 body+=`<h2 style="font-size:17px;margin:18px 2px 10px">${t('quickSetup')}</h2><section class="card"><label class="tgl" style="margin-bottom:12px"><span>${t('applyWeekend')}</span>${sw('qsWe',we,'qsWe')}</label>
 <div class="fl"><label>${t('applyDays')}</label><div class="chips">${TT('dowT').map((d,i)=>`<button class="chip${days.includes(i)?' on':''}" data-a="qsDay" data-i="${i}" aria-pressed="${days.includes(i)}">${d}</button>`).join('')}</div></div>
 <div class="fl"><label>${t('applyRange')}</label><div class="chips">${[['this',t('thisWeek')],['next',t('nextWeek')],['four',t('next4')]].map(([v,l])=>`<button class="chip${U.qs.range===v?' on':''}" data-a="qsRange" data-v="${v}">${esc(l)}</button>`).join('')}</div></div>
-${sel&&!job(sel.jobId)?`<div class="fl"><label for="qsJob">${t('job')}</label><select id="qsJob" data-c="qsJob"><option value="">—</option>${S.jobs.map(j=>`<option value="${esc(j.id)}" ${U.qs.job===j.id?'selected':''}>${esc(j.name)}</option>`).join('')}</select></div>`:''}
+${sel&&!tplJob(sel)?`<div class="fl"><label for="qsJob">${t('job')}</label><select id="qsJob" data-c="qsJob"><option value="">—</option>${S.jobs.map(j=>`<option value="${esc(j.id)}" ${U.qs.job===j.id?'selected':''}>${esc(j.name)}</option>`).join('')}</select></div>`:''}
 <button class="btn" data-a="applyTpl">${ic('check',20)}${t('applyBtn')}</button></section>`;
 return{head:subHead(t('tplTitle'),`<button class="hbtn" data-a="newTpl">${ic('plus',18)}${t('newT')}</button>`),body};}
 
@@ -819,7 +822,7 @@ const m=$('#main');if(m)m.scrollTop=SCR[key]||0;lastKey=key;setBar(true);if(v.af
 function nav(fn){fn();SCR[U.sub||U.tab]=0;render();}
 
 /* ---------------- sheets ---------------- */
-let SHMODE='work';
+let SHMODE='work',SH_ID=null;
 function shShift(id,date,startMode){const s=id?S.shifts.find(x=>x.id===id):null;if(id&&!s)return;
 if(!S.jobs.length&&startMode!=='off'){toast(t('needJob'));nav(()=>{U.sub='jobs';});setTimeout(()=>shJob(null),50);return;}
 const j0=s?job(s.jobId)||S.jobs[0]:S.jobs[0];const d0=date||ymd(today());
@@ -839,8 +842,9 @@ sheet(s?t('editShift'):mode==='off'?t('addOff'):t('addShift'),body,()=>{if(!s&&S
 const st=val('fS'),en=val('fE'),dt=val('fDate');if(!TRE.test(st)||!TRE.test(en)||!DRE.test(dt)){toast(t('badTime'));return false;}
 const r=val('fR').trim();const rate=r===''?null:parseAmt(r);const o={id:s?s.id:uid(),date:dt,jobId:val('fJob'),start:st,end:en,brk:Math.max(0,+val('fB')||0),ot:chk('fOT'),rate:rate==null||isNaN(rate)?null:rate,done:chk('fDone'),note:val('fN').trim().slice(0,140)};
 if(durMin(o)<=0){toast(t('badTime'));return false;}
-if(s)Object.assign(s,o);else S.shifts.push(o);commit(t('saved'));},{mount:()=>{SHMODE=mode;tplChips();shPrev();if(!s)lvPrev();}});}
-function tplChips(){const w=$('#fTplW');if(!w)return;const jid=val('fJob');const l=S.templates.filter(x=>x.jobId===jid||!job(x.jobId));w.hidden=!l.length;$('#fTpls').innerHTML=l.map(x=>`<button class="chip" data-a="fillTpl" data-id="${esc(x.id)}">${ic(x.icon,16)}${esc(x.name)} <small>${x.start}–${showEnd(x.end)}</small></button>`).join('');}
+if(s)Object.assign(s,o);else S.shifts.push(o);commit(t('saved'));},{mount:()=>{SHMODE=mode;SH_ID=s?s.id:null;if(!s&&v)jobFill(v.jobId);tplChips();shPrev();if(!s)lvPrev();}});}
+function tplChips(){const w=$('#fTplW');if(!w)return;const jid=val('fJob');const l=S.templates.filter(x=>{const j=tplJob(x);return!j||j.id===jid;});w.hidden=!l.length;$('#fTpls').innerHTML=l.map(x=>`<button class="chip" data-a="fillTpl" data-id="${esc(x.id)}">${ic(x.icon,16)}${esc(x.name)} <small>${x.start}–${showEnd(x.end)}</small></button>`).join('');}
+function jobFill(jid){const j=job(jid);if(!j||!$('#fS'))return;const ts=jobTpls(jid);if(ts.length===1){const x=ts[0];$('#fS').value=x.start;$('#fE').value=x.end;$('#fR').value=x.rate!=null?x.rate:'';return;}if(!j.flex&&j.start&&j.end){$('#fS').value=j.start;$('#fE').value=j.end;}$('#fR').value='';}
 function shPrev(){const el=$('#fPrev');if(!el)return;const j=job(val('fJob'));const fr=$('#fR');if(fr)fr.placeholder=j?money(j.rate):'';const r=val('fR').trim();const o={start:val('fS')||'00:00',end:val('fE')||'00:00',brk:+val('fB')||0,ot:chk('fOT'),rate:r===''?null:parseAmt(r),jobId:val('fJob')};if(o.rate!=null&&isNaN(o.rate))o.rate=null;
 const ok=TRE.test(o.start)&&TRE.test(o.end);const lv=DRE.test(val('fDate'))&&leaveOn(val('fDate'));el.innerHTML=ok?`<span>${fh(hrs(o))}</span><span>${money(pay(o))}</span>${lv?`<span class="w">${t('onLeaveWarn')}</span>`:''}`:'—';}
 function shJob(id){const j=id?job(id):null;const v=j||{name:'',rate:'',start:'08:00',end:'17:00',flex:false,icon:JOB_ICONS[S.jobs.length%8],color:PAL[S.jobs.length%PAL.length]};
@@ -910,7 +914,7 @@ shMode:el=>{const v=el.dataset.v;if(v==='work'&&!S.jobs.length){toast(t('needJob
 addShift:el=>shShift(null,el.dataset.d||(U.tab==='cal'&&U.calMode==='month'?U.calSel:null)),
 editShift:el=>shShift(el.dataset.id),
 delShift:async el=>{if(!await ask(t('delShiftQ'),t('del'),true))return;S.shifts=S.shifts.filter(s=>s.id!==el.dataset.id);closeOv();commit(t('deleted'));},
-fillTpl:el=>{const x=tpl(el.dataset.id);if(!x)return;$('#fS').value=x.start;$('#fE').value=x.end;$('#fR').value=x.rate!=null?x.rate:'';if(x.jobId&&job(x.jobId))$('#fJob').value=x.jobId;shPrev();},
+fillTpl:el=>{const x=tpl(el.dataset.id);if(!x)return;$('#fS').value=x.start;$('#fE').value=x.end;$('#fR').value=x.rate!=null?x.rate:'';const tj=tplJob(x);if(tj){$('#fJob').value=tj.id;tplChips();}shPrev();},
 clearSample:async()=>{if(!await ask(t('clearSampleQ'),t('del'),true))return;S.jobs=[];S.shifts=[];S.templates=[];S.leaves=[];S.sample=false;commit(t('deleted'));},
 keepSample:()=>{S.sample=false;commit();},
 calF:el=>{U.calF=el.dataset.v;render();},
@@ -938,7 +942,7 @@ delTpl:async el=>{if(!await ask(t('delTplQ'),t('del'),true))return;S.templates=S
 selTpl:el=>{U.tplSel=el.dataset.id;render();},
 qsDay:el=>{const i=+el.dataset.i;const d=U.qs.days;U.qs.days=d.includes(i)?d.filter(x=>x!==i):[...d,i].sort();render();},
 qsRange:el=>{U.qs.range=el.dataset.v;render();},
-applyTpl:()=>{const x=tpl(U.tplSel);if(!x){toast(t('pickTpl'));return;}const jid=job(x.jobId)?x.jobId:U.qs.job;if(!job(jid)){toast(t('pickJob'));return;}
+applyTpl:()=>{const x=tpl(U.tplSel);if(!x){toast(t('pickTpl'));return;}const jid=tplJob(x)?tplJob(x).id:U.qs.job;if(!job(jid)){toast(t('pickJob'));return;}
 const ws=weekStart(today());const weeks=U.qs.range==='this'?[0]:U.qs.range==='next'?[1]:[0,1,2,3];const td=ymd(today());let n=0;
 for(const w of weeks)for(const i of U.qs.days){const ds=ymd(addDays(ws,7*w+i));if(ds<td||leaveOn(ds))continue;if(byDay(ds).some(s=>s.jobId===jid&&s.start===x.start))continue;S.shifts.push({id:uid(),date:ds,jobId:jid,start:x.start,end:x.end,brk:0,ot:false,rate:x.rate,done:false,note:''});IDX=null;n++;}
 if(n)commit(t('applied',{n}));else toast(t('appliedNone'));},
@@ -1031,7 +1035,7 @@ sheet(t('exportTitle'),`<div class="fl"><label>${t('exPeriod')}</label><div clas
 <div class="prev" id="exPrev"></div><p class="sm mut" style="margin:0 2px 14px">${t('exHint')}</p><button class="btn" data-a="exGo">${ic('download',20)}${t('exportGo')}</button>`,null,{mount:exPrev});}
 function exPrev(){const el=$('#exPrev');if(!el)return;const R=exRange(U.ex.per);const sm=sum(R.s,R.n,U.ex.job);el.innerHTML=`<span>${t('exRows',{n:R.n})}</span><span>${fh(sm.h)} · ${money(sm.pay)}</span>`;}
 const I={shPrev:()=>shPrev(),lvPrev:()=>lvPrev(),conv:el=>{U.conv.amt=el.value;updConv();}};
-const C={shPrev:el=>{if(el.id==='fJob')tplChips();shPrev();},wSample:el=>{U.sample=el.checked;},notif:el=>{S.settings.notif=el.checked;commit();},
+const C={shPrev:el=>{if(el.id==='fJob'){if(!SH_ID)jobFill(el.value);tplChips();}shPrev();},wSample:el=>{U.sample=el.checked;},notif:el=>{S.settings.notif=el.checked;commit();},
 jFlex:el=>{$('#jT').style.display=el.checked?'none':'';},
 qsWe:el=>{const d=U.qs.days.filter(x=>x<5);U.qs.days=el.checked?[...d,5,6]:d;render();},
 qsJob:el=>{U.qs.job=el.value;},
