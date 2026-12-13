@@ -68,6 +68,20 @@ Apple chỉ cho build app iOS trên macOS. Project này có sẵn quy trình `.g
 5. Trên iPhone, vào **Cài đặt → Cài đặt chung → Quản lý VPN & Thiết bị**, chọn Apple ID của bạn và bấm **Tin cậy**. Nếu iPhone yêu cầu, bật **Cài đặt → Quyền riêng tư & Bảo mật → Chế độ nhà phát triển**.
 6. Với Apple ID miễn phí, app chạy được 7 ngày. Hết hạn thì mở Sideloadly cài lại cùng file đó. Đừng xóa app trước khi cài lại, để giữ dữ liệu. Apple ID miễn phí cài được tối đa 3 app tự ký cùng lúc.
 
+## TestFlight (cài app iPhone bằng link)
+
+Cần tài khoản **Apple Developer Program**. Làm một lần:
+
+1. Trong **App Store Connect**, tạo app với Bundle ID `com.myworktime.app`.
+2. Vào **Users and Access → Integrations → App Store Connect API**, tạo một key với quyền **App Manager**. Tải file `.p8` về, ghi lại **Key ID** và **Issuer ID**. Team ID xem ở developer.apple.com → Membership.
+3. Trong repo GitHub, vào **Settings → Secrets and variables → Actions → New repository secret** và tạo 4 secret:
+   - `APPSTORE_KEY_ID`: Key ID
+   - `APPSTORE_ISSUER_ID`: Issuer ID
+   - `APPSTORE_API_KEY`: toàn bộ nội dung file `.p8`, mở bằng Notepad rồi chép hết
+   - `APPLE_TEAM_ID`: Team ID
+4. Vào tab **Actions**, chọn quy trình build rồi bấm **Run workflow**, hoặc đẩy code mới lên. Bước `testflight` sẽ build bản có ký và tải lên App Store Connect.
+5. Trong **TestFlight**, tạo nhóm **External**, thêm bản build vào nhóm, rồi bật **Public Link**. Bản build đầu tiên phải được Apple duyệt. Sau khi duyệt, ai có link cũng cài được qua app TestFlight.
+
 ## Bản Android
 
 Thư mục `android/` là project Android (Capacitor 9, Android 8.0 trở lên). Mỗi lần đẩy code lên nhánh `main`, GitHub Actions sẽ build và đưa file lên mục **Releases**:
