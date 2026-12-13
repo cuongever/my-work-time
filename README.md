@@ -1,4 +1,4 @@
-# My Work Time – app iOS
+# My Work Time – app iOS & Android
 
 Ứng dụng chấm công, tính lương theo giờ cho nhiều công việc, thống kê, quy đổi tiền tệ, khuôn mẫu ca làm và quản lý nghỉ phép. Project này dùng Capacitor để đóng gói giao diện web (`www/index.html`) thành app iOS thật.
 
@@ -49,13 +49,13 @@ Bạn cần: một máy **Mac** có **Xcode** (bản mới, cài từ App Store)
 
 ## Không có Mac? Tạo file .ipa trên GitHub rồi cài từ máy Windows
 
-Apple chỉ cho build app iOS trên macOS. Project này có sẵn quy trình `.github/workflows/build-ios.yml`. Quy trình này dùng máy Mac đám mây của GitHub để build ra file **MyWorkTime.ipa**, bạn không cần có Mac.
+Apple chỉ cho build app iOS trên macOS. Project này có sẵn quy trình `.github/workflows/build-app.yml`. Quy trình này dùng máy Mac đám mây của GitHub để build ra file **MyWorkTime.ipa**, bạn không cần có Mac.
 
 ### Bước 1: Build file .ipa trên GitHub
 
 1. Đăng nhập https://github.com (tạo tài khoản miễn phí nếu chưa có), bấm **New repository**, đặt tên `my-work-time`, rồi bấm **Create repository**.
 2. Giải nén `My-Work-Time-iOS.zip`. Trong repo vừa tạo, bấm **uploading an existing file**. Kéo **toàn bộ nội dung bên trong** thư mục `My-Work-Time-iOS` vào (gồm `.github`, `ios`, `www`, `assets`, `package.json`, `package-lock.json`, `capacitor.config.json`…), rồi bấm **Commit changes**.
-   - Nếu thư mục `.github` không lên được: bấm **Add file → Create new file**, đặt tên `.github/workflows/build-ios.yml`, rồi dán nội dung file đó vào.
+   - Nếu thư mục `.github` không lên được: bấm **Add file → Create new file**, đặt tên `.github/workflows/build-app.yml`, rồi dán nội dung file đó vào.
 3. Mở tab **Actions**. Quy trình **Build iOS app (.ipa)** sẽ tự chạy, mất khoảng 10–20 phút. Nếu nó không tự chạy, chọn quy trình này và bấm **Run workflow**.
 4. Khi có dấu tích xanh, về trang chính của repo, mở mục **Releases** và tải file **MyWorkTime.ipa**.
 
@@ -68,12 +68,22 @@ Apple chỉ cho build app iOS trên macOS. Project này có sẵn quy trình `.g
 5. Trên iPhone, vào **Cài đặt → Cài đặt chung → Quản lý VPN & Thiết bị**, chọn Apple ID của bạn và bấm **Tin cậy**. Nếu iPhone yêu cầu, bật **Cài đặt → Quyền riêng tư & Bảo mật → Chế độ nhà phát triển**.
 6. Với Apple ID miễn phí, app chạy được 7 ngày. Hết hạn thì mở Sideloadly cài lại cùng file đó. Đừng xóa app trước khi cài lại, để giữ dữ liệu. Apple ID miễn phí cài được tối đa 3 app tự ký cùng lúc.
 
+## Bản Android
+
+Thư mục `android/` là project Android (Capacitor 9, Android 8.0 trở lên). Mỗi lần đẩy code lên nhánh `main`, GitHub Actions sẽ build và đưa file lên mục **Releases**:
+
+- **MyWorkTime.apk**: cài thẳng lên điện thoại Android. Tải file về máy, mở file, cho phép **Cài ứng dụng không rõ nguồn gốc** khi được hỏi, rồi bấm **Cài đặt**.
+- **MyWorkTime.aab**: file để tải lên Google Play. Chỉ có khi repo đã có khóa ký. Bạn cần tạo 4 secret trong *Settings → Secrets and variables → Actions*: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+
+Build trên máy có Android Studio: chạy `npm install`, `npx cap sync android`, rồi `npx cap open android`.
+
 ## Sửa app
 
 Mọi giao diện và logic nằm trong `www/index.html`. Sau khi sửa, chạy:
 
 ```bash
 npx cap copy ios
+npx cap copy android
 ```
 
 rồi bấm Run lại trong Xcode.

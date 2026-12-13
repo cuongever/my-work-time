@@ -1,0 +1,142 @@
+name: Build app (iOS .ipa + Android .apk)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    # Máy Mac của GitHub có sẵn Xcode 27 (Capacitor 9 cần Xcode 27 trở lên)
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Cai thu vien
+        run: npm install --no-audit --no-fund
+
+      - name: Dong bo project iOS
+        run: |
+          npx cap sync ios
+          mkdir -p ios/App/CapApp-SPM/symlinks
+          [ -e ios/App/CapApp-SPM/symlinks/capacitor-ios ] || ln -sfn ../../../../node_modules/@capacitor/ios ios/App/CapApp-SPM/symlinks/capacitor-ios
+
+      - name: Build app (chua ky)
+        run: |
+          xcodebuild -version
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Dong goi file .ipa
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          test -n "$APP" || { echo "Khong tim thay file .app"; exit 1; }
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          mkdir -p out
+          zip -qry out/MyWorkTime.ipa Payload
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: out/*
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Cai thu vien
+        run: npm install --no-audit --no-fund
+
+      - name: Dong bo project Android
+        run: npx cap sync android
+
+      - name: Build APK (ban cai truc tiep)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Build ban ky cho Google Play (APK + AAB)
+        if: env.KS_B64 != ''
+        working-directory: android
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ./gradlew assembleRelease bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
+            -Pandroid.injected.signing.store.password="$KS_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASS"
+
+      - name: Gom file
+        run: |
+          mkdir -p out
+          O=android/app/build/outputs
+          if [ -f $O/apk/release/app-release.apk ]; then cp $O/apk/release/app-release.apk out/MyWorkTime.apk; else cp $O/apk/debug/app-debug.apk out/MyWorkTime.apk; fi
+          if [ -f $O/bundle/release/app-release.aab ]; then cp $O/bundle/release/app-release.aab out/MyWorkTime.aab; fi
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+
+  release:
+    needs: [ios, android]
+    if: always() && (needs.ios.result == 'success' || needs.android.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - run: ls -la dist
+
+      - name: Dang len muc Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: My Work Time – bản build ${{ github.run_number }}
+          body: |
+            - **MyWorkTime.ipa**: iPhone. Cài bằng Sideloadly (Windows/Mac) với Apple ID của bạn.
+            - **MyWorkTime.apk**: Android. Tải về điện thoại và mở để cài (cho phép "Cài ứng dụng không rõ nguồn gốc").
+            - **MyWorkTime.aab**: chỉ có khi đã cài khóa ký; dùng để tải lên Google Play.
+          files: dist/*

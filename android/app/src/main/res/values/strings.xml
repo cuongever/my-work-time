@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">My Work Time</string>
+    <string name="title_activity_main">My Work Time</string>
+    <string name="package_name">com.myworktime.app</string>
+    <string name="custom_url_scheme">com.myworktime.app</string>
+</resources>
