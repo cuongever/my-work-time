@@ -71,12 +71,15 @@ jobs:
         with:
           node-version: 24
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      - name: Kiem tra Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
 
       - name: Cai thu vien
         run: npm install --no-audit --no-fund
@@ -133,7 +136,7 @@ jobs:
       - name: Dang len muc Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
+          tag_name: app-${{ github.run_number }}
           name: My Work Time – bản build ${{ github.run_number }}
           body: |
             - **MyWorkTime.ipa**: iPhone. Cài bằng Sideloadly (Windows/Mac) với Apple ID của bạn.
